@@ -12,21 +12,63 @@
         
         /* High-Fidelity CSS Print Specific Architecture Media Rules */
         @media print {
-            body {
+            html, body {
                 background: white !important;
                 color: black !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                min-height: 0 !important;
+                overflow: visible !important;
             }
             .no-print {
                 display: none !important;
             }
+            .print-root,
+            .print-shell,
+            .print-grid,
+            .print-container {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                min-height: 0 !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
             #print-document-capture-target,
             #receipt-print-target {
                 box-shadow: none !important;
+                border-radius: 0 !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 width: 100% !important;
                 max-width: 100% !important;
-                min-height: auto !important;
+                min-height: 0 !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+            #print-document-capture-target table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                page-break-inside: auto;
+            }
+            #print-document-capture-target thead {
+                display: table-header-group;
+            }
+            #print-document-capture-target tr {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            .print-avoid-break {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
             /* Explicit sheet sizing directives */
             @page {
@@ -40,7 +82,7 @@
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen antialiased">
 
-    <div x-data="{ activeMode: 'invoice' }" class="min-h-screen">
+    <div x-data="{ activeMode: 'invoice' }" class="min-h-screen print-root">
 
         <!-- Mode Switcher -->
         <div class="container mx-auto px-4 pt-6 max-w-7xl no-print">
@@ -56,7 +98,7 @@
 
         <!-- INVOICE SYSTEM SECTION -->
         <div x-show="activeMode === 'invoice'" x-cloak>
-    <div x-data="invoiceSystem()" x-init="init()" class="container mx-auto px-4 py-6 max-w-7xl">
+    <div x-data="invoiceSystem()" x-init="init()" @keydown.escape.window="showFolderModal = false" class="container mx-auto px-4 py-6 max-w-7xl print-shell">
         
         <header class="mb-6 border-b border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 no-print">
             <div>
@@ -65,14 +107,41 @@
                     <span x-text="seller.nameAr || 'Billing Hub'"></span> <span class="text-xs font-normal text-slate-400 block sm:inline sm:ml-2">System Terminal</span>
                 </h1>
             </div>
-            <div class="flex items-center gap-3">
-                <button @click="generatePDF()" :disabled="!isValid" class="bg-amber-500 hover:bg-amber-600 disabled:opacity-40 font-bold text-slate-950 px-5 py-2 rounded-lg text-sm shadow-lg transition duration-150 cursor-pointer">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" @click="openFolderModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold px-4 py-2 rounded-lg text-sm shadow-lg transition duration-150 cursor-pointer flex items-center gap-2">
+                    <span>📂 Saved Invoices</span>
+                    <span class="bg-amber-500 text-slate-950 text-xs font-black px-2 py-0.5 rounded-full min-w-[22px] text-center" x-text="savedInvoices.length"></span>
+                </button>
+                <button type="button" @click="startNewInvoice()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold px-3.5 py-2 rounded-lg text-sm transition duration-150 cursor-pointer">
+                    ➕ New
+                </button>
+                <button type="button" @click="saveCurrentInvoice()" :disabled="!isValid" class="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 font-bold text-slate-950 px-4 py-2 rounded-lg text-sm shadow-lg transition duration-150 cursor-pointer">
+                    💾 <span x-text="editingInvoiceId ? 'Update Saved' : 'Save Invoice'"></span>
+                </button>
+                <button type="button" @click="generatePDF()" :disabled="!isValid" class="bg-amber-500 hover:bg-amber-600 disabled:opacity-40 font-bold text-slate-950 px-5 py-2 rounded-lg text-sm shadow-lg transition duration-150 cursor-pointer">
                     📥 Download PDF Invoice
                 </button>
             </div>
         </header>
 
-        <div class="grid lg:grid-cols-12 gap-6">
+        <!-- Active Editing Banner -->
+        <div x-show="editingInvoiceId" x-cloak class="mb-4 bg-amber-500/10 border border-amber-500/40 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 no-print">
+            <div class="flex items-center gap-2 text-xs text-amber-200">
+                <span class="bg-amber-500 text-slate-950 font-black px-2 py-0.5 rounded uppercase text-[10px]">Editing Saved</span>
+                <span>Invoice <strong class="font-mono text-white" x-text="systemGenerated.invoiceNum"></strong></span>
+                <span class="text-slate-400 hidden sm:inline">• Changes will update this saved invoice when you click Update Saved or Download PDF.</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" @click="saveCurrentInvoice({ asNew: true })" :disabled="!isValid" class="text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold px-2.5 py-1 rounded-lg transition cursor-pointer">
+                    Save as New Copy
+                </button>
+                <button type="button" @click="startNewInvoice()" class="text-[11px] text-amber-300 hover:text-amber-200 font-semibold px-2 py-1 cursor-pointer">
+                    Start Fresh
+                </button>
+            </div>
+        </div>
+
+        <div class="grid lg:grid-cols-12 gap-6 print-grid">
             
             <div class="lg:col-span-4 space-y-4 no-print">
                 
@@ -158,7 +227,7 @@
 
                 <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-xl">
                     <div class="flex justify-between items-center mb-3">
-                        <h2 class="text-sm font-bold text-amber-400 uppercase tracking-wider">📦 Invoice Line Items</h2>
+                        <h2 class="text-sm font-bold text-amber-400 uppercase tracking-wider">📦 Invoice Line Items <span class="text-xs text-slate-400 font-normal" x-text="'(' + items.length + ')'"></span></h2>
                         <button type="button" @click="addItem()" class="text-[11px] bg-blue-600 hover:bg-blue-700 text-white font-medium px-2 py-1 rounded transition cursor-pointer">
                             + Add Item
                         </button>
@@ -195,16 +264,16 @@
                 </div>
             </div>
 
-            <div class="lg:col-span-8 flex flex-col items-center">
+            <div class="lg:col-span-8 flex flex-col items-center w-full overflow-x-auto print-container">
                 
-                <div id="print-document-capture-target" class="bg-white text-slate-900 p-6 shadow-2xl rounded-sm overflow-x-auto select-text text-[11px]" style="width: 210mm; min-height: 297mm; box-sizing: border-box; font-family: Arial, sans-serif;">
+                <div id="print-document-capture-target" class="bg-white text-slate-900 p-6 shadow-2xl rounded-sm select-text text-[11px]" style="width: 210mm; min-height: 297mm; box-sizing: border-box; font-family: Arial, sans-serif;">
                     
-                    <div class="grid grid-cols-2 items-center border-b-2 border-slate-900 pb-3 mb-4 gap-2">
+                    <div class="flex justify-between items-center border-b-2 border-slate-900 pb-3 mb-4 gap-3">
                         <div class="text-left">
-                            <h3 class="text-3xl font-black text-slate-900 tracking-tight m-0 font-[Arial-Bold] whitespace-nowrap" style="font-weight: 900;" x-text="seller.nameAr"></h3>
+                            <h3 class="text-3xl font-black text-slate-900 tracking-tight m-0 leading-tight font-[Arial-Bold]" style="font-weight: 900;" x-text="seller.nameAr"></h3>
                         </div>
-                        <div class="text-right whitespace-nowrap">
-                            <h3 class="text-xl font-black text-slate-900 tracking-tight m-0" x-text="seller.nameEn"></h3>
+                        <div class="text-right">
+                            <h3 class="text-xl font-black text-slate-900 tracking-tight m-0 leading-tight" x-text="seller.nameEn"></h3>
                         </div>
                     </div>
 
@@ -276,7 +345,7 @@
                         </tbody>
                     </table>
 
-                    <div class="grid grid-cols-12 gap-4 items-start mb-6">
+                    <div class="grid grid-cols-12 gap-4 items-start mb-4 print-avoid-break">
                         <div class="col-span-7 space-y-3">
                             <div class="flex items-start gap-3">
                                 <div class="p-2 border border-slate-200 rounded-md bg-white shadow-sm inline-block shrink-0">
@@ -321,14 +390,16 @@
                         </div>
                     </div>
 
-                    <div class="space-y-6 pb-12">
-                        <div class="flex justify-between items-end px-2 text-[10px] pt-2 relative">
-                            <div class="text-center w-56 relative">
-                                <div class="border-b border-slate-400 h-6"></div>
-                                <div class="text-[9px] font-bold text-slate-500 uppercase mt-1">Authorized Signatory</div>
-                                <!-- Stamp -->
-                                <div class="absolute opacity-85" x-show="showStamp" style="bottom: -5px; left: 230px; width: 95px; height: 95px; pointer-events: none; transform: rotate(-8deg);">
-                                    <svg viewBox="0 0 100 100" class="w-full h-full">
+                    <div class="print-avoid-break pt-3 pb-4">
+                        <div class="flex justify-between items-end px-2 text-[10px] gap-4">
+                            <div class="flex items-end gap-4">
+                                <div class="text-center w-52 pb-2">
+                                    <div class="border-b border-slate-400 h-6"></div>
+                                    <div class="text-[9px] font-bold text-slate-500 uppercase mt-1">Authorized Signatory</div>
+                                </div>
+                                <!-- Stamp in normal flow so full stamp is always reserved and never clipped across pages -->
+                                <div class="shrink-0 flex items-center justify-center opacity-85" x-show="showStamp" style="width: 108px; height: 108px; pointer-events: none; overflow: visible;">
+                                    <svg viewBox="-8 -8 116 116" class="w-full h-full" style="transform: rotate(-8deg); overflow: visible;">
                                         <circle cx="50" cy="50" r="48" fill="none" stroke="#1e3a8a" stroke-width="1.5"></circle>
                                         <circle cx="50" cy="50" r="45" fill="none" stroke="#1e3a8a" stroke-width="1" stroke-dasharray="3 2"></circle>
                                         <circle cx="50" cy="50" r="28" fill="none" stroke="#1e3a8a" stroke-width="1.5"></circle>
@@ -345,7 +416,7 @@
                                     </svg>
                                 </div>
                             </div>
-                            <div class="text-right text-[9px] text-slate-400 font-medium space-y-0.5 leading-snug">
+                            <div class="text-right text-[9px] text-slate-400 font-medium space-y-0.5 leading-snug pb-2">
                                 <div class="font-bold text-slate-800 text-xs mb-0.5 text-right" x-text="seller.nameAr || seller.nameEn"></div>
                                 <div x-text="seller.address"></div>
                                 <div>CR: <span x-text="seller.cr"></span></div>
@@ -357,12 +428,118 @@
             </div>
 
         </div>
+
+        <!-- SAVED INVOICES FOLDER MODAL -->
+        <div x-show="showFolderModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 no-print" @click.self="showFolderModal = false">
+            <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
+                <!-- Modal Header -->
+                <div class="px-6 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-900">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-xl">📂</div>
+                        <div>
+                            <h2 class="text-base font-black text-white flex items-center gap-2">
+                                <span>Saved Invoices Folder</span>
+                                <span class="text-xs font-bold bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full" x-text="savedInvoices.length + ' saved'"></span>
+                            </h2>
+                            <p class="text-xs text-slate-400">Access any saved invoice directly and re-open it for editing.</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <template x-if="supportsDirectoryPicker">
+                            <button type="button" @click="linkLocalFolder()" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5">
+                                <span>📁</span>
+                                <span x-text="linkedDirName ? ('Synced: ' + linkedDirName) : 'Link PC Folder'"></span>
+                            </button>
+                        </template>
+                        <label class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5">
+                            <span>📤 Import (.json)</span>
+                            <input type="file" accept=".json,application/json" multiple @change="importInvoiceFiles($event)" class="hidden">
+                        </label>
+                        <button type="button" @click="exportAllBackup()" :disabled="savedInvoices.length === 0" class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-600 text-slate-200 font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer">
+                            📦 Backup All
+                        </button>
+                        <button type="button" @click="showFolderModal = false" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center font-bold cursor-pointer">✕</button>
+                    </div>
+                </div>
+
+                <!-- Search & Sort Bar -->
+                <div class="px-6 py-3 bg-slate-800/50 border-b border-slate-800 flex flex-col sm:flex-row gap-2.5">
+                    <div class="relative flex-1">
+                        <input type="text" x-model="folderSearch" placeholder="Search by Invoice #, Client / Buyer name, Date, or Item..." class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-3 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-500">
+                        <button x-show="folderSearch" type="button" @click="folderSearch = ''" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer">✕</button>
+                    </div>
+                    <select x-model="folderSort" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer">
+                        <option value="newest">Sort: Newest First</option>
+                        <option value="oldest">Sort: Oldest First</option>
+                        <option value="highest">Sort: Highest Total</option>
+                        <option value="number">Sort: Invoice #</option>
+                    </select>
+                </div>
+
+                <!-- Saved Invoices List -->
+                <div class="p-6 overflow-y-auto flex-1 space-y-3">
+                    <template x-if="savedInvoices.length === 0">
+                        <div class="text-center py-12 border-2 border-dashed border-slate-800 rounded-xl">
+                            <div class="text-4xl mb-3">📁</div>
+                            <div class="text-sm font-bold text-slate-200 mb-1">Your Saved Invoices Folder is Empty</div>
+                            <p class="text-xs text-slate-400 max-w-md mx-auto">Click <strong>Save Invoice</strong> or <strong>Download PDF Invoice</strong> to automatically store invoices here. You can re-open any saved invoice anytime to edit it.</p>
+                        </div>
+                    </template>
+
+                    <template x-if="savedInvoices.length > 0 && filteredSavedInvoices.length === 0">
+                        <div class="text-center py-10 text-slate-400 text-xs">
+                            No saved invoices match "<span class="text-white font-semibold" x-text="folderSearch"></span>".
+                        </div>
+                    </template>
+
+                    <template x-for="inv in filteredSavedInvoices" :key="inv.id">
+                        <div class="bg-slate-800/80 hover:bg-slate-800 border rounded-xl p-4 transition flex flex-col md:flex-row md:items-center justify-between gap-4" :class="editingInvoiceId === inv.id ? 'border-amber-500/70 ring-1 ring-amber-500/30' : 'border-slate-700'">
+                            <div class="space-y-1 min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-mono font-black text-sm text-amber-400" x-text="inv.invoiceNum || 'No Number'"></span>
+                                    <span x-show="editingInvoiceId === inv.id" class="bg-amber-500 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded uppercase">Currently Open</span>
+                                    <span class="text-[11px] bg-slate-900 border border-slate-700 text-slate-300 px-2 py-0.5 rounded font-mono" x-text="(inv.items ? inv.items.length : 0) + ' item' + ((inv.items && inv.items.length === 1) ? '' : 's')"></span>
+                                    <span class="text-[11px] text-slate-400 font-mono" x-text="inv.displayDate || ''"></span>
+                                </div>
+                                <div class="text-sm font-bold text-white truncate" x-text="(inv.buyer && inv.buyer.name) ? inv.buyer.name : 'Unnamed Client'"></div>
+                                <div class="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                    <span>Total: <strong class="text-emerald-400 font-mono" x-text="formatNum((inv.financials && inv.financials.grandTotal) ? inv.financials.grandTotal : 0) + ' ر.س'"></strong></span>
+                                    <span>•</span>
+                                    <span x-text="'Saved: ' + formatSavedDate(inv.updatedAt || inv.savedAt)"></span>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <button type="button" @click="openSavedInvoice(inv)" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3.5 py-2 rounded-lg transition cursor-pointer">
+                                    ✏️ Open &amp; Edit
+                                </button>
+                                <button type="button" @click="duplicateSavedInvoice(inv)" title="Open a copy as a new invoice" class="bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs px-3 py-2 rounded-lg transition cursor-pointer">
+                                    📋 Copy
+                                </button>
+                                <button type="button" @click="exportInvoiceJson(inv)" title="Export editable JSON file" class="bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-xs px-2.5 py-2 rounded-lg transition cursor-pointer">
+                                    ⬇️ .json
+                                </button>
+                                <button type="button" @click="deleteSavedInvoice(inv.id)" title="Delete saved invoice" class="bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 font-semibold text-xs px-2.5 py-2 rounded-lg transition cursor-pointer">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast Notification -->
+        <div x-show="toast.show" x-cloak x-transition class="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 no-print" :class="toast.type === 'error' ? 'bg-red-950 border-red-500/50 text-red-200' : 'bg-slate-800 border-emerald-500/50 text-emerald-300'">
+            <span x-text="toast.type === 'error' ? '⚠️' : '✅'"></span>
+            <span x-text="toast.message"></span>
+        </div>
     </div>
         </div><!-- /x-show invoice -->
 
         <!-- RECEIPT VOUCHER SECTION -->
         <div x-show="activeMode === 'receipt'" x-cloak>
-            <div x-data="receiptVoucher()" x-init="init()" class="container mx-auto px-4 pb-6 max-w-7xl">
+            <div x-data="receiptVoucher()" x-init="init()" class="container mx-auto px-4 pb-6 max-w-7xl print-shell">
                 
                 <header class="mb-6 border-b border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 no-print">
                     <div>
@@ -379,7 +556,7 @@
                     </div>
                 </header>
 
-                <div class="grid lg:grid-cols-12 gap-6">
+                <div class="grid lg:grid-cols-12 gap-6 print-grid">
                     <!-- Left Panel: Inputs -->
                     <div class="lg:col-span-4 space-y-4 no-print">
                         <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-xl space-y-4">
@@ -456,16 +633,16 @@
                     </div>
 
                     <!-- Right Panel: A4 Preview -->
-                    <div class="lg:col-span-8 flex flex-col items-center">
-                        <div id="receipt-print-target" class="bg-white text-slate-900 p-6 shadow-2xl rounded-sm overflow-x-auto select-text text-[11px]" style="width: 210mm; min-height: 297mm; box-sizing: border-box; font-family: Arial, sans-serif;">
+                    <div class="lg:col-span-8 flex flex-col items-center w-full overflow-x-auto print-container">
+                        <div id="receipt-print-target" class="bg-white text-slate-900 p-6 shadow-2xl rounded-sm select-text text-[11px]" style="width: 210mm; min-height: 297mm; box-sizing: border-box; font-family: Arial, sans-serif;">
                             
                             <!-- Company Header -->
-                            <div class="grid grid-cols-2 items-center border-b-2 border-slate-900 pb-3 mb-4 gap-2">
+                            <div class="flex justify-between items-center border-b-2 border-slate-900 pb-3 mb-4 gap-3">
                                 <div class="text-left">
-                                    <h3 class="text-3xl font-black text-slate-900 tracking-tight m-0" style="font-weight: 900;" x-text="company.nameAr"></h3>
+                                    <h3 class="text-3xl font-black text-slate-900 tracking-tight m-0 leading-tight" style="font-weight: 900;" x-text="company.nameAr"></h3>
                                 </div>
-                                <div class="text-right whitespace-nowrap">
-                                    <h3 class="text-xl font-black text-slate-900 tracking-tight m-0" x-text="company.nameEn"></h3>
+                                <div class="text-right">
+                                    <h3 class="text-xl font-black text-slate-900 tracking-tight m-0 leading-tight" x-text="company.nameEn"></h3>
                                 </div>
                             </div>
 
@@ -536,35 +713,39 @@
                             </div>
 
                             <!-- Signature and Company Footer -->
-                            <div class="flex justify-between items-end px-2 text-[10px] pt-2 mt-4 relative pb-12">
-                                <div class="text-center w-56 relative">
-                                    <div class="border-b border-slate-400 h-6"></div>
-                                    <div class="text-[9px] font-bold text-slate-500 uppercase mt-1">Signature</div>
-                                    <!-- Stamp -->
-                                    <div class="absolute opacity-85" x-show="showStamp" style="bottom: -5px; left: 230px; width: 95px; height: 95px; pointer-events: none; transform: rotate(-8deg);">
-                                        <svg viewBox="0 0 100 100" class="w-full h-full">
-                                            <circle cx="50" cy="50" r="48" fill="none" stroke="#1e3a8a" stroke-width="1.5"></circle>
-                                            <circle cx="50" cy="50" r="45" fill="none" stroke="#1e3a8a" stroke-width="1" stroke-dasharray="3 2"></circle>
-                                            <circle cx="50" cy="50" r="28" fill="none" stroke="#1e3a8a" stroke-width="1.5"></circle>
-                                            <circle cx="50" cy="50" r="25" fill="none" stroke="#1e3a8a" stroke-width="0.5"></circle>
-                                            
-                                            <path id="stampCurveTopRec" fill="none" d="M 20.6,67 A 34,34 0 1,1 79.4,67"></path>
-                                            <text fill="#1e3a8a" font-size="11" font-weight="900" font-family="Arial, sans-serif">
-                                                <textPath href="#stampCurveTopRec" startOffset="50%" text-anchor="middle" x-text="'★ ' + (company.nameAr || 'Company Name').trim() + ' ★'"></textPath>
-                                            </text>
-                                            
-                                            <path d="M 28,50 L 72,50" stroke="#1e3a8a" stroke-width="0.5" stroke-dasharray="2 1"></path>
-                                            <text x="50" y="46" fill="#1e3a8a" font-size="11" font-weight="bold" font-family="Arial, sans-serif" text-anchor="middle">C.R</text>
-                                            <text x="50" y="58" fill="#1e3a8a" font-size="7.5" font-weight="bold" font-family="Arial, sans-serif" text-anchor="middle" x-text="company.cr || '1234567890'"></text>
-                                        </svg>
+                            <div class="print-avoid-break pt-3 pb-4 mt-4">
+                                <div class="flex justify-between items-end px-2 text-[10px] gap-4">
+                                    <div class="flex items-end gap-4">
+                                        <div class="text-center w-52 pb-2">
+                                            <div class="border-b border-slate-400 h-6"></div>
+                                            <div class="text-[9px] font-bold text-slate-500 uppercase mt-1">Signature</div>
+                                        </div>
+                                        <!-- Stamp -->
+                                        <div class="shrink-0 flex items-center justify-center opacity-85" x-show="showStamp" style="width: 108px; height: 108px; pointer-events: none; overflow: visible;">
+                                            <svg viewBox="-8 -8 116 116" class="w-full h-full" style="transform: rotate(-8deg); overflow: visible;">
+                                                <circle cx="50" cy="50" r="48" fill="none" stroke="#1e3a8a" stroke-width="1.5"></circle>
+                                                <circle cx="50" cy="50" r="45" fill="none" stroke="#1e3a8a" stroke-width="1" stroke-dasharray="3 2"></circle>
+                                                <circle cx="50" cy="50" r="28" fill="none" stroke="#1e3a8a" stroke-width="1.5"></circle>
+                                                <circle cx="50" cy="50" r="25" fill="none" stroke="#1e3a8a" stroke-width="0.5"></circle>
+                                                
+                                                <path id="stampCurveTopRec" fill="none" d="M 20.6,67 A 34,34 0 1,1 79.4,67"></path>
+                                                <text fill="#1e3a8a" font-size="11" font-weight="900" font-family="Arial, sans-serif">
+                                                    <textPath href="#stampCurveTopRec" startOffset="50%" text-anchor="middle" x-text="'★ ' + (company.nameAr || 'Company Name').trim() + ' ★'"></textPath>
+                                                </text>
+                                                
+                                                <path d="M 28,50 L 72,50" stroke="#1e3a8a" stroke-width="0.5" stroke-dasharray="2 1"></path>
+                                                <text x="50" y="46" fill="#1e3a8a" font-size="11" font-weight="bold" font-family="Arial, sans-serif" text-anchor="middle">C.R</text>
+                                                <text x="50" y="58" fill="#1e3a8a" font-size="7.5" font-weight="bold" font-family="Arial, sans-serif" text-anchor="middle" x-text="company.cr || '1234567890'"></text>
+                                            </svg>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="text-right text-[9px] text-slate-400 font-medium space-y-0.5 leading-snug">
-                                    <div class="font-bold text-slate-800 text-xs mb-0.5 text-right" x-text="company.nameAr || company.nameEn"></div>
-                                    <div x-text="company.address"></div>
-                                    <template x-if="company.cr">
-                                        <div>CR: <span x-text="company.cr"></span></div>
-                                    </template>
+                                    <div class="text-right text-[9px] text-slate-400 font-medium space-y-0.5 leading-snug pb-2">
+                                        <div class="font-bold text-slate-800 text-xs mb-0.5 text-right" x-text="company.nameAr || company.nameEn"></div>
+                                        <div x-text="company.address"></div>
+                                        <template x-if="company.cr">
+                                            <div>CR: <span x-text="company.cr"></span></div>
+                                        </template>
+                                    </div>
                                 </div>
                             </div>
 
@@ -618,7 +799,48 @@
                 isValid: false,
                 base64Payload: '',
 
+                // Saved Invoices Folder & Editing State
+                savedInvoices: [],
+                editingInvoiceId: null,
+                showFolderModal: false,
+                folderSearch: '',
+                folderSort: 'newest',
+                toast: { show: false, message: '', type: 'success' },
+                toastTimer: null,
+                supportsDirectoryPicker: Boolean(window.isSecureContext && window.location.protocol !== 'file:' && 'showDirectoryPicker' in window),
+                linkedDirHandle: null,
+                linkedDirName: '',
+
+                get filteredSavedInvoices() {
+                    const query = (this.folderSearch || '').trim().toLowerCase();
+                    let list = this.savedInvoices.slice();
+
+                    if (query) {
+                        list = list.filter(inv => {
+                            const numMatch = (inv.invoiceNum || '').toLowerCase().includes(query);
+                            const buyerMatch = ((inv.buyer && inv.buyer.name) || '').toLowerCase().includes(query);
+                            const dateMatch = (inv.displayDate || '').toLowerCase().includes(query);
+                            const itemMatch = Array.isArray(inv.items) && inv.items.some(it => (it.name || '').toLowerCase().includes(query));
+                            return numMatch || buyerMatch || dateMatch || itemMatch;
+                        });
+                    }
+
+                    if (this.folderSort === 'oldest') {
+                        list.sort((a, b) => new Date(a.updatedAt || a.savedAt || 0) - new Date(b.updatedAt || b.savedAt || 0));
+                    } else if (this.folderSort === 'highest') {
+                        list.sort((a, b) => ((b.financials && b.financials.grandTotal) || 0) - ((a.financials && a.financials.grandTotal) || 0));
+                    } else if (this.folderSort === 'number') {
+                        list.sort((a, b) => (a.invoiceNum || '').localeCompare(b.invoiceNum || ''));
+                    } else {
+                        list.sort((a, b) => new Date(b.updatedAt || b.savedAt || 0) - new Date(a.updatedAt || a.savedAt || 0));
+                    }
+
+                    return list;
+                },
+
                 init() {
+                    this.loadSavedInvoices();
+
                     const savedData = localStorage.getItem('invoice_system_state');
                     if (savedData) {
                         try {
@@ -627,23 +849,76 @@
                             if (parsed.buyer) this.buyer = parsed.buyer;
                             if (parsed.items) this.items = parsed.items;
                             if (parsed.invoiceNum) this.systemGenerated.invoiceNum = parsed.invoiceNum;
+                            if (parsed.displayDate) this.systemGenerated.displayDate = parsed.displayDate;
+                            if (parsed.displayTime) this.systemGenerated.displayTime = parsed.displayTime;
+                            if (parsed.isoTimestamp) this.systemGenerated.isoTimestamp = parsed.isoTimestamp;
                             if (parsed.showStamp !== undefined) this.showStamp = parsed.showStamp;
+                            if (parsed.editingInvoiceId && this.savedInvoices.some(i => i.id === parsed.editingInvoiceId)) {
+                                this.editingInvoiceId = parsed.editingInvoiceId;
+                            }
                         } catch (e) {
                             console.error('Failed to parse saved state');
                         }
                     }
 
                     const runtimeDate = new Date();
-                    const trackingRandomSeed = Math.floor(10000 + Math.random() * 90000);
-                    
                     if (!this.systemGenerated.invoiceNum) {
-                        this.systemGenerated.invoiceNum = `INV-2026-${trackingRandomSeed}`;
+                        this.systemGenerated.invoiceNum = this.generateNewInvoiceNum();
                     }
-                    this.systemGenerated.displayDate = runtimeDate.toLocaleDateString('en-GB'); 
-                    this.systemGenerated.displayTime = runtimeDate.toLocaleTimeString('en-US', { hour12: false });
-                    this.systemGenerated.isoTimestamp = runtimeDate.toISOString().replace(/\.\d{3}/, '');
+                    if (!this.systemGenerated.displayDate) {
+                        this.systemGenerated.displayDate = runtimeDate.toLocaleDateString('en-GB');
+                    }
+                    if (!this.systemGenerated.displayTime) {
+                        this.systemGenerated.displayTime = runtimeDate.toLocaleTimeString('en-US', { hour12: false });
+                    }
+                    if (!this.systemGenerated.isoTimestamp) {
+                        this.systemGenerated.isoTimestamp = runtimeDate.toISOString().replace(/\.\d{3}/, '');
+                    }
 
                     this.updateInvoiceState();
+                },
+
+                generateNewInvoiceNum() {
+                    const year = new Date().getFullYear();
+                    const seed = Math.floor(10000 + Math.random() * 90000);
+                    return `INV-${year}-${seed}`;
+                },
+
+                showToast(message, type = 'success') {
+                    this.toast = { show: true, message, type };
+                    if (this.toastTimer) clearTimeout(this.toastTimer);
+                    this.toastTimer = setTimeout(() => {
+                        this.toast.show = false;
+                    }, 3200);
+                },
+
+                loadSavedInvoices() {
+                    try {
+                        const raw = localStorage.getItem('invoice_system_saved_invoices');
+                        if (raw) {
+                            const parsed = JSON.parse(raw);
+                            if (Array.isArray(parsed)) {
+                                this.savedInvoices = parsed;
+                            }
+                        }
+                    } catch (e) {
+                        console.error('Failed to load saved invoices:', e);
+                        this.savedInvoices = [];
+                    }
+                },
+
+                persistSavedInvoices() {
+                    try {
+                        localStorage.setItem('invoice_system_saved_invoices', JSON.stringify(this.savedInvoices));
+                    } catch (e) {
+                        console.error('Failed to persist saved invoices:', e);
+                        this.showToast('Storage full: please export a backup and remove old invoices.', 'error');
+                    }
+                },
+
+                openFolderModal() {
+                    this.loadSavedInvoices();
+                    this.showFolderModal = true;
                 },
 
                 saveState() {
@@ -652,8 +927,300 @@
                         buyer: this.buyer,
                         items: this.items,
                         invoiceNum: this.systemGenerated.invoiceNum,
-                        showStamp: this.showStamp
+                        displayDate: this.systemGenerated.displayDate,
+                        displayTime: this.systemGenerated.displayTime,
+                        isoTimestamp: this.systemGenerated.isoTimestamp,
+                        showStamp: this.showStamp,
+                        editingInvoiceId: this.editingInvoiceId
                     }));
+                },
+
+                async saveCurrentInvoice({ asNew = false, silent = false } = {}) {
+                    this.calculateBalances();
+                    if (!this.buyer.name || this.items.length === 0) {
+                        if (!silent) this.showToast('Please enter Buyer Name and at least one item before saving.', 'error');
+                        return null;
+                    }
+
+                    const nowIso = new Date().toISOString();
+                    let targetIndex = -1;
+
+                    if (!asNew) {
+                        if (this.editingInvoiceId) {
+                            targetIndex = this.savedInvoices.findIndex(inv => inv.id === this.editingInvoiceId);
+                        }
+                        if (targetIndex === -1 && this.systemGenerated.invoiceNum) {
+                            targetIndex = this.savedInvoices.findIndex(inv => inv.invoiceNum === this.systemGenerated.invoiceNum);
+                        }
+                    }
+
+                    const existing = targetIndex !== -1 ? this.savedInvoices[targetIndex] : null;
+                    const recordId = existing ? existing.id : ('inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+
+                    const record = {
+                        id: recordId,
+                        invoiceNum: this.systemGenerated.invoiceNum || this.generateNewInvoiceNum(),
+                        displayDate: this.systemGenerated.displayDate,
+                        displayTime: this.systemGenerated.displayTime,
+                        isoTimestamp: this.systemGenerated.isoTimestamp,
+                        seller: JSON.parse(JSON.stringify(this.seller)),
+                        buyer: JSON.parse(JSON.stringify(this.buyer)),
+                        items: JSON.parse(JSON.stringify(this.items)),
+                        financials: JSON.parse(JSON.stringify(this.financials)),
+                        showStamp: Boolean(this.showStamp),
+                        savedAt: existing ? existing.savedAt : nowIso,
+                        updatedAt: nowIso
+                    };
+
+                    if (targetIndex !== -1) {
+                        this.savedInvoices.splice(targetIndex, 1, record);
+                    } else {
+                        this.savedInvoices.unshift(record);
+                    }
+
+                    this.editingInvoiceId = record.id;
+                    this.persistSavedInvoices();
+                    this.saveState();
+
+                    if (this.linkedDirHandle) {
+                        await this.writeInvoiceToLinkedFolder(record);
+                    }
+
+                    if (!silent) {
+                        this.showToast(existing && !asNew ? `Updated saved invoice ${record.invoiceNum}` : `Saved invoice ${record.invoiceNum} to folder`);
+                    }
+                    return record;
+                },
+
+                openSavedInvoice(inv) {
+                    if (!inv) return;
+                    const clone = JSON.parse(JSON.stringify(inv));
+                    if (clone.seller) this.seller = clone.seller;
+                    if (clone.buyer) this.buyer = clone.buyer;
+                    if (Array.isArray(clone.items) && clone.items.length > 0) {
+                        this.items = clone.items;
+                    } else {
+                        this.items = [{ name: '', qty: 1, unit: 'Pcs', price: 0.00, discount: 0.00 }];
+                    }
+                    this.systemGenerated.invoiceNum = clone.invoiceNum || this.generateNewInvoiceNum();
+                    this.systemGenerated.displayDate = clone.displayDate || new Date().toLocaleDateString('en-GB');
+                    this.systemGenerated.displayTime = clone.displayTime || new Date().toLocaleTimeString('en-US', { hour12: false });
+                    this.systemGenerated.isoTimestamp = clone.isoTimestamp || new Date().toISOString().replace(/\.\d{3}/, '');
+                    this.showStamp = clone.showStamp !== undefined ? clone.showStamp : true;
+                    this.editingInvoiceId = clone.id;
+                    this.showFolderModal = false;
+
+                    this.updateInvoiceState();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    this.showToast(`Opened ${this.systemGenerated.invoiceNum} for editing`);
+                },
+
+                duplicateSavedInvoice(inv) {
+                    if (!inv) return;
+                    const clone = JSON.parse(JSON.stringify(inv));
+                    const now = new Date();
+                    if (clone.seller) this.seller = clone.seller;
+                    if (clone.buyer) this.buyer = clone.buyer;
+                    this.items = (Array.isArray(clone.items) && clone.items.length > 0)
+                        ? clone.items
+                        : [{ name: '', qty: 1, unit: 'Pcs', price: 0.00, discount: 0.00 }];
+                    this.systemGenerated.invoiceNum = this.generateNewInvoiceNum();
+                    this.systemGenerated.displayDate = now.toLocaleDateString('en-GB');
+                    this.systemGenerated.displayTime = now.toLocaleTimeString('en-US', { hour12: false });
+                    this.systemGenerated.isoTimestamp = now.toISOString().replace(/\.\d{3}/, '');
+                    this.showStamp = clone.showStamp !== undefined ? clone.showStamp : true;
+                    this.editingInvoiceId = null;
+                    this.showFolderModal = false;
+
+                    this.updateInvoiceState();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    this.showToast(`Created new copy ${this.systemGenerated.invoiceNum}`);
+                },
+
+                startNewInvoice() {
+                    const now = new Date();
+                    this.editingInvoiceId = null;
+                    this.systemGenerated.invoiceNum = this.generateNewInvoiceNum();
+                    this.systemGenerated.displayDate = now.toLocaleDateString('en-GB');
+                    this.systemGenerated.displayTime = now.toLocaleTimeString('en-US', { hour12: false });
+                    this.systemGenerated.isoTimestamp = now.toISOString().replace(/\.\d{3}/, '');
+                    this.buyer = { name: '', address: '', cr: '', trn: '' };
+                    this.items = [{ name: '', qty: 1, unit: 'Pcs', price: 0.00, discount: 0.00 }];
+                    this.updateInvoiceState();
+                    this.showToast(`Started new invoice ${this.systemGenerated.invoiceNum}`);
+                },
+
+                deleteSavedInvoice(id) {
+                    const target = this.savedInvoices.find(inv => inv.id === id);
+                    if (!target) return;
+                    if (!confirm(`Delete saved invoice ${target.invoiceNum} (${(target.buyer && target.buyer.name) || 'Client'})?`)) return;
+
+                    this.savedInvoices = this.savedInvoices.filter(inv => inv.id !== id);
+                    if (this.editingInvoiceId === id) {
+                        this.editingInvoiceId = null;
+                    }
+                    this.persistSavedInvoices();
+                    this.saveState();
+                    this.showToast(`Deleted invoice ${target.invoiceNum}`);
+                },
+
+                exportInvoiceJson(inv) {
+                    const safeBuyer = ((inv.buyer && inv.buyer.name) || 'Client').replace(/[/\\?%*:|"<>]/g, '-').trim();
+                    const safeNum = (inv.invoiceNum || 'Invoice').replace(/[/\\?%*:|"<>]/g, '-').trim();
+                    const blob = new Blob([JSON.stringify(inv, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${safeBuyer} - ${safeNum}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                },
+
+                exportAllBackup() {
+                    if (this.savedInvoices.length === 0) return;
+                    const dateStamp = new Date().toISOString().slice(0, 10);
+                    const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), invoices: this.savedInvoices }, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `saved-invoices-backup-${dateStamp}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    this.showToast(`Exported ${this.savedInvoices.length} invoices to backup file`);
+                },
+
+                async importInvoiceFiles(event) {
+                    const files = Array.from(event.target.files || []);
+                    if (files.length === 0) return;
+
+                    let importedCount = 0;
+                    let lastSingleImported = null;
+
+                    for (const file of files) {
+                        try {
+                            const text = await file.text();
+                            const data = JSON.parse(text);
+                            const records = Array.isArray(data)
+                                ? data
+                                : (Array.isArray(data.invoices) ? data.invoices : [data]);
+
+                            for (const raw of records) {
+                                if (!raw || typeof raw !== 'object' || (!raw.items && !raw.buyer && !raw.invoiceNum)) continue;
+                                const normalized = {
+                                    id: raw.id || ('inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+                                    invoiceNum: raw.invoiceNum || this.generateNewInvoiceNum(),
+                                    displayDate: raw.displayDate || new Date().toLocaleDateString('en-GB'),
+                                    displayTime: raw.displayTime || new Date().toLocaleTimeString('en-US', { hour12: false }),
+                                    isoTimestamp: raw.isoTimestamp || new Date().toISOString().replace(/\.\d{3}/, ''),
+                                    seller: raw.seller || JSON.parse(JSON.stringify(this.seller)),
+                                    buyer: raw.buyer || { name: '', address: '', cr: '', trn: '' },
+                                    items: Array.isArray(raw.items) ? raw.items : [],
+                                    financials: raw.financials || { subtotal: 0, discountTotal: 0, taxableAmount: 0, vatTotal: 0, grandTotal: 0 },
+                                    showStamp: raw.showStamp !== undefined ? raw.showStamp : true,
+                                    savedAt: raw.savedAt || new Date().toISOString(),
+                                    updatedAt: raw.updatedAt || new Date().toISOString()
+                                };
+
+                                const existingIdx = this.savedInvoices.findIndex(i => i.id === normalized.id || (i.invoiceNum && i.invoiceNum === normalized.invoiceNum));
+                                if (existingIdx !== -1) {
+                                    this.savedInvoices.splice(existingIdx, 1, normalized);
+                                } else {
+                                    this.savedInvoices.unshift(normalized);
+                                }
+                                importedCount++;
+                                lastSingleImported = normalized;
+                            }
+                        } catch (err) {
+                            console.error('Failed to import file:', file.name, err);
+                        }
+                    }
+
+                    event.target.value = '';
+                    if (importedCount > 0) {
+                        this.persistSavedInvoices();
+                        if (importedCount === 1 && lastSingleImported) {
+                            this.openSavedInvoice(lastSingleImported);
+                        } else {
+                            this.showToast(`Imported ${importedCount} invoices into folder`);
+                        }
+                    } else {
+                        this.showToast('No valid invoice JSON data found in selected file(s).', 'error');
+                    }
+                },
+
+                async linkLocalFolder() {
+                    if (!this.supportsDirectoryPicker) return;
+                    try {
+                        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+                        this.linkedDirHandle = dirHandle;
+                        this.linkedDirName = dirHandle.name;
+
+                        let loadedFromDisk = 0;
+                        for await (const entry of dirHandle.values()) {
+                            if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.json')) {
+                                try {
+                                    const file = await entry.getFile();
+                                    const raw = JSON.parse(await file.text());
+                                    if (raw && (raw.items || raw.invoiceNum) && !Array.isArray(raw)) {
+                                        const normalized = {
+                                            id: raw.id || ('inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+                                            invoiceNum: raw.invoiceNum || entry.name.replace(/\.json$/i, ''),
+                                            displayDate: raw.displayDate || new Date().toLocaleDateString('en-GB'),
+                                            displayTime: raw.displayTime || new Date().toLocaleTimeString('en-US', { hour12: false }),
+                                            isoTimestamp: raw.isoTimestamp || new Date().toISOString().replace(/\.\d{3}/, ''),
+                                            seller: raw.seller || JSON.parse(JSON.stringify(this.seller)),
+                                            buyer: raw.buyer || { name: '', address: '', cr: '', trn: '' },
+                                            items: Array.isArray(raw.items) ? raw.items : [],
+                                            financials: raw.financials || { subtotal: 0, discountTotal: 0, taxableAmount: 0, vatTotal: 0, grandTotal: 0 },
+                                            showStamp: raw.showStamp !== undefined ? raw.showStamp : true,
+                                            savedAt: raw.savedAt || new Date().toISOString(),
+                                            updatedAt: raw.updatedAt || new Date().toISOString()
+                                        };
+                                        const idx = this.savedInvoices.findIndex(i => i.id === normalized.id || i.invoiceNum === normalized.invoiceNum);
+                                        if (idx === -1) {
+                                            this.savedInvoices.unshift(normalized);
+                                            loadedFromDisk++;
+                                        }
+                                    }
+                                } catch (_) {}
+                            }
+                        }
+
+                        if (loadedFromDisk > 0) this.persistSavedInvoices();
+                        this.showToast(`Linked folder "${dirHandle.name}"` + (loadedFromDisk ? ` (${loadedFromDisk} loaded)` : ''));
+                    } catch (err) {
+                        if (err && err.name !== 'AbortError') {
+                            this.showToast('Could not access selected folder.', 'error');
+                        }
+                    }
+                },
+
+                async writeInvoiceToLinkedFolder(record) {
+                    if (!this.linkedDirHandle) return;
+                    try {
+                        const safeBuyer = ((record.buyer && record.buyer.name) || 'Client').replace(/[/\\?%*:|"<>]/g, '-').trim();
+                        const safeNum = (record.invoiceNum || 'Invoice').replace(/[/\\?%*:|"<>]/g, '-').trim();
+                        const fileHandle = await this.linkedDirHandle.getFileHandle(`${safeBuyer} - ${safeNum}.json`, { create: true });
+                        const writable = await fileHandle.createWritable();
+                        await writable.write(JSON.stringify(record, null, 2));
+                        await writable.close();
+                    } catch (err) {
+                        console.error('Failed writing to linked folder:', err);
+                    }
+                },
+
+                formatSavedDate(isoStr) {
+                    if (!isoStr) return '—';
+                    try {
+                        const d = new Date(isoStr);
+                        return d.toLocaleDateString('en-GB') + ' ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                    } catch (_) {
+                        return isoStr;
+                    }
                 },
 
                 addItem() {
@@ -766,19 +1333,25 @@
                 },
 
                 generatePDF() {
+                    // Auto-save invoice into the Saved Invoices folder whenever downloaded/printed
+                    this.saveCurrentInvoice({ silent: true });
+
                     const sanitizedBuyerName = (this.buyer.name || 'Client').replace(/[/\\?%*:|"<>]/g, '-').trim();
                     const originalDocumentTitle = document.title;
-                    
+                    const restoreTitle = () => {
+                        document.title = originalDocumentTitle;
+                        window.removeEventListener('afterprint', restoreTitle);
+                    };
+
+                    window.addEventListener('afterprint', restoreTitle);
                     document.title = `${sanitizedBuyerName} - ${this.systemGenerated.invoiceNum}`;
                     window.print();
-                    
-                    setTimeout(() => {
-                        document.title = originalDocumentTitle;
-                    }, 50);
+
+                    setTimeout(restoreTitle, 1000);
                 },
 
                 convertNumberToWords(num) {
-                    const value = Math.floor(num);
+                    const value = Math.floor(Number((num || 0).toFixed(2)));
                     if (value === 0) return 'Zero';
                     
                     const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
